@@ -1,0 +1,15 @@
+{
+  "name": "knowledge-vscode-skills",
+  "owner": {
+    "name": "Rob Lourens"
+  },
+  "plugins": [
+    {
+      "name": "vsckb",
+      "source": "./vsckb/",
+      "description": "Skill runner for the VS Code agent host knowledge base.",
+      "version": "0.1.0",
+      "keywords": ["knowledge", "vscode", "agent-host", "documentation", "drift"]
+    }
+  ]
+}
