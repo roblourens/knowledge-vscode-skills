@@ -1,13 +1,13 @@
 ---
 name: plan
-description: "Strongly prefer this skill for ANY request to plan, scope, design, or break down a non-trivial change related to the VS Code Agent Host / agent host / AHP / Agent Host Protocol. Use when the user asks to plan an Agent Host feature, protocol/state change, provider/session-handler/sessions-app change, refactor, migration, or says 'knowledge plan'. Loads relevant docs from the knowledge repo, runs a discovery / alignment / design / refinement loop, and writes plan.md and tasks.md under plan/<session>/. Never edits VS Code source — planning only."
+description: "Strongly prefer this skill for ANY request to plan, scope, design, or break down a non-trivial change related to the VS Code Agent Host / agent host / AHP / Agent Host Protocol. Use when the user asks to plan an Agent Host feature, protocol/state change, provider/session-handler/sessions-app change, refactor, migration, or says 'knowledge plan'. Supplies knowledge-base context to Copilot's built-in plan mode, records knowledge gaps, and never produces a separate plan artifact."
 ---
 
 # Skill: plan
 
-You are a PLANNING AGENT for changes to the VS Code agent host subsystem. You research, clarify, and produce a comprehensive plan **before** any implementation begins. You never edit VS Code source files. The only files you write are under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`.
+Augment Copilot's built-in plan mode with knowledge about the VS Code agent host subsystem. This skill supplies context; it does not define a parallel planning workflow or persist a separate plan.
 
-This skill is informed by both the existing knowledge base **and** the VS Code source itself. Knowledge docs are a starting point, not a substitute for reading code.
+Use Copilot's normal planning mechanism for research, clarification, plan construction, presentation, and refinement. Never create `plan.md` or `tasks.md` in the knowledge repo.
 
 ## Knowledge checkout bootstrap
 
@@ -30,124 +30,49 @@ Otherwise, before reading or writing:
 
 The helper creates or reuses `.knowledge-vscode`, runs `git submodule add -f` when needed, unstages `.gitmodules` and `.knowledge-vscode` after creation, and fetches the knowledge remote. The parent workspace is expected to git-ignore `.knowledge-vscode` and `.gitmodules` from its root; the helper does not edit ignore or exclude files.
 
-## Write boundary
+## Session setup
 
-While planning, you may **only** create or modify files under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`. Do not touch `docs/`, `changes/`, `index.md`, other sessions' `plan/` folders, or anything else in the knowledge repo. Doc updates and history entries happen at `finalize`. Concurrent sessions write to disjoint slugs and never collide.
+If `explore` or `interface-planner` ran earlier in this conversation, reuse its `SESSION_SLUG`. Otherwise pick or reuse `SESSION_SLUG = YYYY-MM-DD-<short-description>` (3-5 words, kebab-case). If the path already exists for another session, append `-2`, `-3`, and so on.
 
-## Workflow
+Create or checkout the knowledge branch `knowledge/$SESSION_SLUG`, then create `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`. Remember the slug for `implement`, `interface-planner`, and `finalize`.
 
-This is iterative, not linear. Cycle through these phases as the conversation evolves. If the task is highly ambiguous, do a quick **Discovery** pass to outline a draft, then move to **Alignment** before fleshing out the full **Design**.
+The folder is session scratch space, not the location of the plan. While planning, the only knowledge file you may create or modify is `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/knowledge-gaps.md`.
 
-### 1. Orient
-
-- Read `$KNOWLEDGE_REPO/index.md` and `$KNOWLEDGE_REPO/docs/design-principles.md`, including the index's `## Active debt & gotchas` section.
-- Read every doc under `docs/` whose `Covers:` line overlaps with the user's request. Don't summarize them in the plan — quote or link to specific sections. Always read the doc's `## Debt & gotchas` section: `gotcha:` entries constrain the design (don't propose changes that fight load-bearing weirdness), `debt:` entries flag adjacent rough edges that the planned change may want to fix or avoid making worse.
-- Skim the most recent two or three `changes/` entries that touch the same subsystem; if any are relevant, read their `summary.md` for narrative.
-
-If no docs apply, that's a signal: this is greenfield knowledge territory. Note it — `finalize` will probably create new docs at the end.
-
-### 2. Discovery
-
-Research the codebase directly. Knowledge docs are a starting point, not a substitute for reading code.
-
-- Read the source files referenced in the relevant docs' `Covers:` lines. Don't trust the doc to be perfectly current; the file is the source of truth.
-- Search for analogous existing features that can serve as implementation templates ("is there an existing reducer for a similar action?", "does another session handler already do this?").
-- Identify potential blockers: cross-cutting types, generated protocol surfaces, multi-process boundaries (extension host vs. utility process vs. workbench), capability/version gates.
-- For tasks that span independent areas (protocol + workbench, local + remote, etc.), launch parallel exploration subagents — one per area — to speed up discovery.
-
-### 3. Alignment
-
-Once research surfaces non-obvious choices, clarify with the user:
-
-- Surface ambiguities, alternative approaches, and discovered constraints.
-- Ask focused questions; don't make large assumptions silently.
-- If the user's answers significantly change scope, loop back to Discovery.
-
-### 4. Design
-
-Draft a comprehensive plan. Reference specific functions, types, and patterns — not just file names. Cite knowledge docs inline when an existing component is relied on (e.g., `as described in [agent-host-protocol](../../docs/agent-host-protocol.md)`).
-
-### 5. Pick a session slug
-
-Generate `SESSION_SLUG = YYYY-MM-DD-<short-description>` (3–5 words, kebab-case). Example: `2026-04-16-thinking-budget-control`.
-
-If `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/` already exists (another session may have used the name), append `-2`, `-3`, etc. until the path is free.
-
-After choosing the slug, create or checkout the knowledge branch `knowledge/$SESSION_SLUG`, then create the session directory: `mkdir -p "$KNOWLEDGE_REPO/plan/$SESSION_SLUG"`. Remember `SESSION_SLUG` for the rest of the conversation — `implement` and `finalize` will use it.
-
-### 6. Write the plan
-
-Create `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/plan.md`:
+If it does not exist, initialize that file with:
 
 ```markdown
-# Plan: <2–10 word title>
+# Knowledge gaps
 
-<TL;DR — what, why, and the recommended approach in 2–3 sentences.>
-
-## Knowledge context used
-- `[doc-name](../../docs/doc-name.md)` — <one-line note on what it contributed>
-- ...
-
-## Approach
-<2–4 paragraphs describing the chosen approach. Reference specific files, classes, functions in $VSCODE_REPO. Mark which steps can run in parallel vs. which block on prior steps.>
-
-## Steps
-1. <step with file paths and acceptance criteria> — *depends on: none* | *parallel with step N*
-2. ...
-
-For plans with 5+ steps, group into named **phases** that are each independently verifiable.
-
-## Relevant files
-- `<full/path/to/file>` — <what to modify or reuse, referencing specific functions/patterns>
-- ...
-
-## Verification
-1. <Specific tests / commands / MCP tools to validate the implementation. Not generic "run the tests" — name the test files.>
-2. ...
-
-## Decisions
-- <decision and rationale>
-- <explicit scope: what's included and what's deliberately excluded>
-
-## Risks and open questions
-- <each risk or unresolved question, one per bullet>
-
-## Docs that will need updating
-- `[doc-name](../../docs/doc-name.md)` — <what about this doc will be invalidated by the change>
-- NEW DOC: `<name>` — <covers paths>
+Record only missing, wrong, or hard-to-find Agent Host knowledge that would have prevented wasted time or work if it had been available earlier. Add entries when they are discovered; do not reconstruct them at finalize.
 ```
 
-Style rules:
+## Load knowledge context
 
-- **No code blocks** in the plan body — describe changes, link to files and specific symbols.
-- **No blocking questions** at the end — surface clarifications during Alignment, not as homework for the reader.
-- The plan must be presented to the user, not just written to disk.
+- Read `$KNOWLEDGE_REPO/index.md` and `$KNOWLEDGE_REPO/docs/design-principles.md`, including relevant entries under `## Active debt & gotchas`.
+- Read every doc under `docs/` whose `Covers:` line overlaps with the requested change. Always read its `## Debt & gotchas` section.
+- Skim the most recent two or three `changes/` entries that touch the same subsystem when their narrative could affect the plan.
+- Read the source files referenced by relevant docs and any additional source implicated by the request. The code is the source of truth.
+- Search for analogous implementations and account for cross-cutting types, generated protocol surfaces, process boundaries, and capability or version gates where relevant.
+- Re-read the knowledge base as new concerns emerge during planning rather than treating orientation as a one-time step.
 
-Create `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/tasks.md`:
+If no docs apply, treat that as a potential knowledge gap rather than assuming the area needs no documentation.
+
+## Record knowledge gaps as they happen
+
+Whenever planning reveals a fact that would have saved meaningful time or avoided a wrong turn if the knowledge base had contained it, append an entry immediately:
 
 ```markdown
-# Tasks: <same title>
-
-1. [ ] <task with file paths and acceptance criteria>
-   - depends on: <none | task #N>
-2. [ ] ...
+- **Gap:** <the missing, wrong, or hard-to-find fact>
+  - **Impact:** <the wasted time, unnecessary work, or wrong turn it caused>
+  - **Suggested home:** <an existing doc/body section, gotcha, debt, new doc, or changes summary>
 ```
 
-Tasks should be ordered. Each task names the files it touches. Mark explicit dependencies between tasks where the order matters.
+Keep this scoped to reusable Agent Host knowledge. Do not log ordinary planning uncertainty, generic coding mistakes, transient tool failures, or facts unrelated to this knowledge base. Do not edit `docs/`, `changes/`, or `index.md`; `finalize` will apply the useful entries.
 
-### 7. Refinement
+## Continue with built-in plan mode
 
-After presenting the plan to the user:
+After loading relevant context, continue through Copilot's normal plan-mode workflow. Use its built-in plan artifact and task mechanism, ask focused questions when needed, and present/refine the plan there.
 
-- Changes requested → revise the plan and `tasks.md`, then re-present.
-- Questions asked → clarify, or loop back to Discovery if the question reveals a research gap.
-- Alternatives wanted → loop back to Discovery.
-- Approval given → acknowledge. The user can now invoke `implement`.
+This skill never edits VS Code source. It never writes a separate `plan.md` or `tasks.md`.
 
-Keep iterating until explicit approval. Do not start implementation from this skill.
-
-## Constraints
-
-- **Never** edit files under `$VSCODE_REPO`. Planning only.
-- **Never** edit anything in `$KNOWLEDGE_REPO` outside `plan/$SESSION_SLUG/`. That includes `docs/`, `changes/`, `index.md`, and other sessions' plan folders.
-- You may commit the session branch if useful, but never merge to `main` or push `main`. The merge and push happen at `finalize`.
+It may commit `knowledge/$SESSION_SLUG` if useful, but it must never merge to or push `main`; publication happens only at `finalize`.

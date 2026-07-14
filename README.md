@@ -2,7 +2,7 @@
 
 This repo packages the `vsckb` VS Code agent plugin for the VS Code Agent Host knowledge base.
 
-The mutable knowledge base lives in `git@github.com:roblourens/knowledge-vscode.git`. The plugin in this repo provides the skills that create or reuse a workspace-local `.knowledge-vscode/` checkout, read the knowledge docs, write session plans, finalize learnings, and reconcile documentation drift.
+The mutable knowledge base lives in `git@github.com:roblourens/knowledge-vscode.git`. The plugin in this repo provides the skills that create or reuse a workspace-local `.knowledge-vscode/` checkout, augment Copilot's built-in planning with knowledge context, record knowledge gaps as work proceeds, finalize learnings, and reconcile documentation drift.
 
 ## Layout
 

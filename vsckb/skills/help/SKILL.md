@@ -22,21 +22,21 @@ The knowledge base has three kinds of content:
 - **`docs/`** — descriptive docs about how a component works. One component per doc, with a `Covers:` line listing the VS Code paths the doc concerns. Each doc has a `## Debt & gotchas` section and a changelog with SHA baselines used to detect drift. Prescriptive how-to-work-with-this-component notes belong in the relevant doc itself — there's no separate task-guide layer.
 - **`docs/design-principles.md`** — top-level agent-behavior guidance for Agent Host design decisions. Skills read it during orientation so future agents preserve the intended protocol/domain values when the code admits multiple plausible changes.
 - **`changes/`** — append-only history of completed work, one folder per session.
-- **`plan/`** — ephemeral planning artifacts; one subfolder per session, owned exclusively by that session and cleaned up at finalize.
+- **`plan/`** — ephemeral session artifacts such as `knowledge-gaps.md` and interface snapshots; one subfolder per session, owned exclusively by that session and cleaned up at finalize. Copilot's built-in plan mechanism owns prose plans and tasks.
 
 ### Skills and when to use them
 
-- **`explore`** — ask questions about how the agent host works, or iterate on an idea, with knowledge docs and source loaded as context. Writes nothing. Use when you don't know yet whether you want to plan or implement anything.
-- **`plan`** — research a change with prior knowledge as context, run a discovery → alignment → design → refinement loop, and write `plan.md` and `tasks.md` under `plan/<session-slug>/`. Never edits VS Code source. Use for non-trivial work.
-- **`implement`** — do the actual coding work, augmented by the relevant docs and (if one exists) the session plan. Tracks discoveries inline in `tasks.md` for finalize to pick up. Use for small changes directly, or after `plan` for large ones.
-- **`finalize`** — capture what was learned: update affected docs, create new docs if needed, write a `changes/<session-slug>/summary.md`, clean up `plan/<session-slug>/`, commit the knowledge session branch, merge it to `main`, and push `main`.
+- **`explore`** — ask questions about how the agent host works, or iterate on an idea, with knowledge docs and source loaded as context. Remains read-only unless it discovers a reusable knowledge gap, which it records immediately. Use when you don't know yet whether you want to plan or implement anything.
+- **`plan`** — augment Copilot's built-in plan mode with relevant knowledge docs and source context. It does not create a second plan; it records reusable knowledge gaps as they are discovered.
+- **`implement`** — do the actual coding work, augmented by the relevant docs and the built-in plan when one exists. Records reusable knowledge gaps immediately for finalize. Use for small changes directly, or after `plan` for large ones.
+- **`finalize`** — apply the proactively recorded knowledge gaps, update affected docs, create new docs if needed, write a `changes/<session-slug>/summary.md`, clean up `plan/<session-slug>/`, commit the knowledge session branch, merge it to `main`, and push `main`.
 - **`reconcile`** — periodically (weekly, after teammates' PRs land), update stale docs against the current `origin/main`. Driven by Git history since each doc's baseline SHA, so docs whose covered paths haven't changed are presumed current and skipped. Updates docs on a knowledge session branch; `finalize` publishes them.
 
 ### Typical workflow
 
 1. Start a chat session in your VS Code worktree. The first knowledge skill run creates or reuses `.knowledge-vscode/` as a submodule of `git@github.com:roblourens/knowledge-vscode.git`.
-2. For non-trivial work: `plan` produces a plan you review and approve, then `implement` works through it. For smaller changes: skip straight to `implement`.
-3. Writable skills create or reuse `knowledge/<slug>` inside the submodule, then write only to their session's own folder under `plan/<slug>/` until finalize.
+2. For non-trivial work: use Copilot's built-in plan mode and invoke `plan` to load knowledge context, then use `implement`. For smaller changes: skip straight to `implement`.
+3. Session skills create or reuse `knowledge/<slug>` inside the submodule and append reusable gaps to `plan/<slug>/knowledge-gaps.md` as they occur.
 4. When the work is done, `finalize` writes the doc updates and change entry, removes the session's `plan/<slug>/`, commits the knowledge branch, fast-forwards `main`, and pushes `main`.
 
 Periodically: `reconcile` brings stale docs back in sync with `origin/main` on a knowledge branch, then `finalize` publishes that branch.
@@ -45,10 +45,10 @@ Periodically: `reconcile` brings stale docs back in sync with `origin/main` on a
 
 - **Code is the source of truth.** Docs are a starting point, not a substitute for reading code. When they disagree, update the doc.
 - **One concern per doc.** If `Covers:` doesn't fit in a sentence, split it.
-- **Sessions own their branch and plan folder.** Writable skills use `knowledge/<slug>` in the `.knowledge-vscode/` submodule. While planning or implementing, the only writeable area is `plan/<slug>/`. Docs, changes, and the index are off-limits until `finalize`.
+- **Sessions own their branch and artifact folder.** Writable skills use `knowledge/<slug>` in the `.knowledge-vscode/` submodule. Before finalize, the only writeable area is `plan/<slug>/`. Docs, changes, and the index are off-limits.
 - **Only `finalize` publishes.** Other skills may commit a knowledge session branch, but only `finalize` merges to `main` and pushes `main`. Concurrent finalizes from different sessions are safe as long as they touch different docs; if they conflict, the second one stops and asks the user.
 - **Parent repo stays clean.** The parent workspace is expected to git-ignore `.knowledge-vscode` and `.gitmodules` from its root. The shared init helper creates the submodule if needed and unstages parent metadata after `git submodule add`; it does not edit ignore or exclude files.
-- **No agent memory.** Session state is the `plan/<slug>/` folder on disk; if there's ambiguity about which slug belongs to this session, the agent asks.
+- **Capture gaps when they happen.** `knowledge-gaps.md` records only reusable missing or misleading Agent Host knowledge that caused wasted work. Finalize consumes it instead of reconstructing mistakes from the conversation.
 
 ### Where to look
 

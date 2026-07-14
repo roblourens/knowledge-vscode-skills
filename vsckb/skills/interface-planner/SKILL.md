@@ -47,7 +47,7 @@ The helper creates or reuses `.knowledge-vscode`, runs `git submodule add -f` wh
 
 ## Output Location
 
-Plan files go under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`. The `SESSION_SLUG` uses the same convention as the `plan` skill: `YYYY-MM-DD-<short-description>`. If the path already exists from another session, append `-2`, `-3`, etc.
+Plan files go under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`. If `explore` or `plan` ran earlier in this conversation, reuse its `SESSION_SLUG`. Otherwise use the same convention as the `plan` skill: `YYYY-MM-DD-<short-description>`. If the path already exists from another session, append `-2`, `-3`, etc.
 
 Example:
 
@@ -61,7 +61,7 @@ Create or checkout the knowledge branch `knowledge/$SESSION_SLUG`, then create t
 mkdir -p "$KNOWLEDGE_REPO/plan/$SESSION_SLUG"
 ```
 
-If a normal `plan.md` and `tasks.md` already exist for the same session, keep the interface snapshots in that same session folder. If this skill is being used standalone, the folder may contain only the interface planner files.
+Keep the interface snapshots in the same session folder as `knowledge-gaps.md`. Copilot's built-in plan mechanism owns the prose plan; do not create `plan.md` or `tasks.md`.
 
 While running, this skill may **only** create or modify files under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`. Do not touch `docs/`, `changes/`, `index.md`, or other sessions' plan folders.
 
@@ -74,7 +74,7 @@ While running, this skill may **only** create or modify files under `$KNOWLEDGE_
 
 ### Phase 2: Explore and Extract Current Interfaces
 
-1. Pick `SESSION_SLUG = YYYY-MM-DD-<short-description>` and create `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`.
+1. Reuse the conversation's `SESSION_SLUG`, or pick `SESSION_SLUG = YYYY-MM-DD-<short-description>`, and create `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`.
 2. Read `$KNOWLEDGE_REPO/index.md` and `$KNOWLEDGE_REPO/docs/design-principles.md` so the proposed interface shape follows the Agent Host design values before you extract signatures.
 3. Search the codebase to identify the relevant source files: interfaces, types, classes, services, and consumers affected by the change.
 4. Read those files. Focus on the public API surface: exported interfaces, type aliases, class signatures, public/protected methods and properties, enums, and important constants.
@@ -87,6 +87,23 @@ While running, this skill may **only** create or modify files under `$KNOWLEDGE_
    - Method signatures with parameter names and types, but no implementation bodies.
    - Only portions relevant to the planned change. Do not dump the entire codebase.
    - Organization by source file or logical grouping, whichever reads better.
+7. Initialize `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/knowledge-gaps.md` if it does not exist:
+
+   ```markdown
+   # Knowledge gaps
+
+   Record only missing, wrong, or hard-to-find Agent Host knowledge that would have prevented wasted time or work if it had been available earlier. Add entries when they are discovered; do not reconstruct them at finalize.
+   ```
+
+   Whenever the work exposes such a gap, append it immediately:
+
+   ```markdown
+   - **Gap:** <the missing, wrong, or hard-to-find fact>
+     - **Impact:** <the wasted time, unnecessary work, or wrong turn it caused>
+     - **Suggested home:** <an existing doc/body section, gotcha, debt, new doc, or changes summary>
+   ```
+
+   Do not use the file as a general design diary.
 
 Extraction rules:
 
@@ -178,7 +195,7 @@ If the user provides feedback:
 
 Once approved, `_plan_proposed.d.ts` serves as the implementation spec. Either proceed to implement the changes if the user asks, or leave the files for the user or another agent/mode.
 
-Do not delete the plan files. They serve as an archive under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/` until `finalize` cleans up the session folder.
+Do not delete the interface snapshots or `knowledge-gaps.md`. They remain under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/` until `finalize` cleans up the session folder.
 
 ## Constraints
 

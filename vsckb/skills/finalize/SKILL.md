@@ -32,7 +32,7 @@ The helper creates or reuses `.knowledge-vscode`, runs `git submodule add -f` wh
 
 ## Pick the session slug
 
-`SESSION_SLUG` is the session's subfolder under `$KNOWLEDGE_REPO/plan/`. If `plan`, `implement`, `interface-planner`, or `reconcile` ran earlier in this conversation, reuse the slug they used. Otherwise:
+`SESSION_SLUG` is the session's subfolder under `$KNOWLEDGE_REPO/plan/`. If `explore`, `plan`, `implement`, `interface-planner`, or `reconcile` ran earlier in this conversation, reuse the slug they used. Otherwise:
 
 - If exactly one folder under `plan/` looks like this session's work, use it.
 - If multiple folders are present (concurrent sessions in other VS Code windows), ask the user which slug belongs to this session — don't guess.
@@ -57,22 +57,13 @@ git -C "$KNOWLEDGE_REPO" rebase --autostash origin/main
 
 If the rebase fails (concurrent finalize from another session touched the same docs), stop and surface the conflict to the user. Don't attempt to auto-resolve prose conflicts.
 
-### 3. Retrospective — what went wrong, and what would have prevented it
+### 3. Apply the proactively recorded knowledge gaps
 
-**This is the most important step. Do it before writing anything else.** The point of the knowledge base is to make the *next* session avoid the mistakes of *this* one. If a finalize doesn't surface those mistakes, the knowledge base doesn't compound.
+The point of the knowledge base is to make the next session avoid the wasted work of this one. Those gaps must be captured when they happen, while the cause and impact are clear, rather than reconstructed from conversation history at finalize.
 
-Read `$KNOWLEDGE_REPO/index.md` and `$KNOWLEDGE_REPO/docs/design-principles.md` before the retrospective. Use the principles doc as a checklist: did this session reveal a new reusable principle, violate an existing one, or produce a decision that belongs in `changes/` rather than docs?
+Read `$KNOWLEDGE_REPO/index.md`, `$KNOWLEDGE_REPO/docs/design-principles.md`, and `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/knowledge-gaps.md` if it exists. The gap log is the source of truth for what went wrong or was unnecessarily expensive. Use conversation history and source changes to understand what was done and why, but do not run a retrospective pass over the conversation to invent additional gaps at finalize. Treat a missing log from an older session the same as an empty log.
 
-Read the full conversation history of this session and the `## Discoveries for finalize` section of `tasks.md` (if `implement` was used). Look explicitly for:
-
-- **Wrong initial assumptions** — what did you (or the user) initially believe about the code that turned out to be false? What made you believe it? (Misleading doc, misleading symbol name, misleading comment, plausible-but-wrong analogy from another part of the codebase.)
-- **Dead ends** — approaches you tried, partially built, and then abandoned. Why did they fail? What signal would have told you upfront that they wouldn't work?
-- **Surprises** — behaviour that was not what the docs (or the code's surface area) suggested. Hidden coupling, undocumented preconditions, non-obvious ordering requirements, side effects you didn't expect.
-- **Re-discoveries** — things you had to figure out by reading code that *should* have been in a doc or a `gotcha:` entry. If a previous session encountered the same thing and didn't write it down, that's a pattern.
-- **Tooling / workflow misses** — wrong test command, wrong launch config, slow feedback loop, useful command you didn't know existed until late.
-- **Spec / protocol misreads** — places where the wire contract or generated types didn't match what the code actually does at runtime.
-
-For each item, answer: **what specific addition or change to the knowledge base would have prevented this, and where does it belong?** Map each item to one of:
+For each logged gap, confirm that it is reusable Agent Host knowledge, then map it to one of:
 
 - A **`gotcha:`** entry on a specific doc (load-bearing weirdness someone would naively "fix" and break).
 - A **`debt:`** entry on a specific doc (something that genuinely is wrong and should be cleaned up).
@@ -80,9 +71,9 @@ For each item, answer: **what specific addition or change to the knowledge base 
 - A **new doc** (no doc covers this area at all; that's why it bit you).
 - A **`changes/` summary** entry (decision rationale or narrative that doesn't fit anywhere else, but the next person looking at this area should read it).
 
-Steps 4–7 are *executing* on this mapping, not generating it from scratch.
+Steps 4–7 execute this mapping; they do not generate it from scratch.
 
-If the session genuinely had no missteps and the existing docs were accurate enough that the work went smoothly, say so explicitly to the user — that's a useful signal too — and skip ahead to step 7 (the `changes/` summary). But err strongly on the side of finding something: "the work went smoothly" is rarely true on inspection.
+If the file has no entries, preserve that result. Do not manufacture a retrospective item merely to fill the summary.
 
 Note: things like decisions and their rationale belong in `changes/`, not `docs/`. Things about how a component currently works belong in `docs/`. Things to revisit or preserve carefully belong in `## Debt & gotchas`.
 
@@ -104,13 +95,13 @@ For each existing doc in `$KNOWLEDGE_REPO/docs/` whose subject area was changed 
 
 ### 4a. Update Debt & gotchas
 
-Review the conversation (and any `## Discoveries for finalize` notes left by `implement` in `tasks.md`) for things to record. Each doc has a `## Debt & gotchas` section between the body and the changelog — add or remove bullets as warranted.
+Review the proactive `knowledge-gaps.md` entries and the existing debt entries affected by the implementation. Each doc has a `## Debt & gotchas` section between the body and the changelog — add or remove bullets as warranted.
 
 Three triggers:
 
 - **Resolved debt:** if this session fixed something a doc's `debt:` entry called out, **remove** the entry.
-- **New debt:** if you noticed something that looks wrong, is duplicated, is mid-migration, or should be revisited later — add a `debt:` entry.
-- **New gotcha:** if you discovered something is the way it is on purpose and a future agent could easily break it by "cleaning it up" — add a `gotcha:` entry. Be deliberate; gotchas are presumed permanent.
+- **New debt:** if a logged gap identifies something that looks wrong, is duplicated, is mid-migration, or should be revisited later — add a `debt:` entry.
+- **New gotcha:** if a logged gap identifies something that is load-bearing and a future agent could easily break by "cleaning it up" — add a `gotcha:` entry. Be deliberate; gotchas are presumed permanent.
 
 Format (one bullet line):
 
@@ -147,9 +138,9 @@ For the initial SHA: if the doc describes existing state in the VS Code repo, us
 
 Add a one-line entry to `$KNOWLEDGE_REPO/index.md` under **Docs** with the doc's name, a keyword-rich one-line description, and its `Covers:` paths.
 
-### 6. Clean up the plan
+### 6. Clean up session artifacts
 
-Delete the session's plan folder: `rm -rf "$KNOWLEDGE_REPO/plan/$SESSION_SLUG"`.
+Delete the session artifact folder, including `knowledge-gaps.md` and any interface snapshots: `rm -rf "$KNOWLEDGE_REPO/plan/$SESSION_SLUG"`.
 
 ### 7. Write the change entry
 
@@ -171,12 +162,12 @@ Create `$KNOWLEDGE_REPO/changes/$SESSION_SLUG/summary.md`:
 - ...
 
 ## What went wrong or was misunderstood
-The retrospective from step 3, distilled. One bullet per misstep, dead end, wrong assumption, or surprise. Each bullet pairs the mistake with what would have prevented it and where that prevention now lives:
+The proactive gap log from step 3, distilled. Each bullet pairs the missing or misleading knowledge with what would have prevented the wasted work and where that prevention now lives:
 
 - <what went wrong / what was assumed vs. what was true> — **prevented by:** <`gotcha:` on doc X | `debt:` on doc Y | doc body update on Z | new doc N | this summary>.
 - ...
 
-If the session truly had no missteps, write `- (none — existing knowledge was sufficient)` and explain briefly why this area was already well-covered.
+If no gaps were recorded, write `- (none recorded)`.
 
 ## What we learned
 - <other noteworthy things that don't fit above — e.g. observations about the agent host itself, the workflow, or tooling, that aren't tied to a specific mistake>
@@ -185,7 +176,7 @@ If the session truly had no missteps, write `- (none — existing knowledge was 
 - <list of docs updated or created in this session, including which `## Debt & gotchas` entries were added or removed>
 ```
 
-The **What went wrong** section is mandatory — even if short.
+The **What went wrong** section is mandatory, but it must be sourced from `knowledge-gaps.md`. If that file has no entries, use the explicit none form above.
 
 ### 8. Commit, merge, and push
 

@@ -28,14 +28,15 @@ knowledge-vscode/
 │   └── ...
 ├── plan/
 │   ├── 2026-04-15-session-reconnect/
-│   │   ├── plan.md
-│   │   └── tasks.md
+│   │   ├── knowledge-gaps.md
+│   │   ├── _plan_current.d.ts
+│   │   └── _plan_proposed.d.ts
 │   └── ...
 ```
 
 ### `index.md`
 
-The top-level entry point. Provides general context about the agent host subsystem: what it is, where it lives in the VS Code codebase, the major architectural layers, and a brief description of each doc and task file with links. An agent starting a session should read this file first to orient itself.
+The top-level entry point. Provides general context about the agent host subsystem: what it is, where it lives in the VS Code codebase, the major architectural layers, and a brief description of each doc and change entry with links. An agent starting a session should read this file first to orient itself.
 
 **Retrieval:** For now, retrieval is intentionally simple — `index.md` plus keyword/search through `docs/` is the whole story. Each doc entry in `index.md` should include a one-line description rich enough that keyword search finds it, plus a `Covers:` listing of the VS Code paths it concerns. If the knowledge base grows large enough that this stops being enough, we can add tags, embeddings, or a smarter retrieval skill later.
 
@@ -82,7 +83,9 @@ A log of completed work. One subfolder per significant conversation or feature, 
 
 ### `plan/`
 
-Ephemeral planning artifacts for the current session. Each session gets its own subfolder named `YYYY-MM-DD-short-description/`. **The session that owns the slug is the only writer for that folder.** Concurrent sessions in other VS Code windows write to disjoint slugs and never collide. When `finalize` runs, the meaningful parts are distilled into a `changes/` entry and possibly updates to `docs/`, and the session's `plan/` subfolder is removed.
+Ephemeral session artifacts. Each session gets its own subfolder named `YYYY-MM-DD-short-description/`. **The session that owns the slug is the only writer for that folder.** Concurrent sessions in other VS Code windows write to disjoint slugs and never collide. Copilot's built-in plan mode owns prose plans and tasks; this folder holds `knowledge-gaps.md` plus optional interface-planner snapshots. When `finalize` runs, the meaningful gaps are distilled into a `changes/` entry and possibly updates to `docs/`, and the session's `plan/` subfolder is removed.
+
+`knowledge-gaps.md` is a proactive log, not a retrospective diary. An agent appends a gap when it discovers missing, wrong, or hard-to-find Agent Host knowledge that caused wasted time, unnecessary work, or a wrong turn. Ordinary coding mistakes, transient tooling failures, and unrelated facts do not belong there.
 
 ---
 
@@ -96,34 +99,36 @@ Each skill resolves the knowledge root from the workspace where the user is work
 
 The whole concurrency story is enforced by two simple rules:
 
-1. **`plan` and `implement` (and `interface-planner`) only ever write to `plan/<SESSION_SLUG>/`.** Never to `docs/`, `changes/`, `index.md`, or another session's plan folder.
+1. **`explore`, `plan`, `implement`, and `interface-planner` only ever write to `plan/<SESSION_SLUG>/`.** Never to `docs/`, `changes/`, `index.md`, or another session's plan folder. The normal session artifact is `knowledge-gaps.md`; `interface-planner` also writes declaration snapshots.
 2. **`finalize` and `reconcile` are the only skills that write outside `plan/<slug>/`**. `reconcile` writes and may commit on a knowledge session branch. `finalize` is the only skill that merges that branch to `main` and pushes `main`.
 
 That's it. Concurrent sessions are safe because they touch disjoint slugs and branches, and publishing is serialized through `finalize` and `origin/main`.
 
 ### `explore`
 
-**Purpose:** Answer questions about how the agent host works, or iterate on an idea, with knowledge docs and source loaded as context. Writes nothing.
+**Purpose:** Answer questions about how the agent host works, or iterate on an idea, with knowledge docs and source loaded as context. Remains read-only unless a proactive session gap needs recording.
 
 **Behavior:**
 
 1. Read `index.md` and any `docs/` whose `Covers:` overlaps with the question.
 2. Read the relevant source — docs are a starting point, not a substitute for the code.
 3. Answer concretely, citing specific functions, types, and source files. If iterating on an idea, surface trade-offs and prior art in the codebase.
-4. Write nothing — no `plan/`, `docs/`, or `changes/` updates, and no code in `$VSCODE_REPO`. If the conversation produces an idea worth keeping, suggest moving to `plan` or `implement`.
+4. If reusable missing or misleading knowledge is discovered, create the session branch/folder on the first gap and append it to `plan/<slug>/knowledge-gaps.md`. Otherwise leave the knowledge checkout untouched. Write no plans, docs, changes, or code.
+5. If an explore-only session recorded a gap, direct the user to `finalize` so it is applied and published.
 
 ### `plan`
 
-**Purpose:** Plan a change by reading relevant knowledge context and producing a task list.
+**Purpose:** Augment Copilot's built-in plan mode with relevant knowledge context.
 
 **Behavior:**
 
-1. Read `index.md` to orient.
-2. Identify which docs are relevant. Read them.
-3. Generate a `SESSION_SLUG = YYYY-MM-DD-short-description` (suffix `-2`, `-3`... if the path already exists), and create `plan/$SESSION_SLUG/`.
-4. Produce `plan.md` and `tasks.md` in that folder.
-5. If the plan would change behavior described in existing docs, note which docs will need updating — but don't edit them. That happens at finalize.
-6. Present the plan to the user for review.
+1. Generate or reuse a `SESSION_SLUG = YYYY-MM-DD-short-description` and initialize `plan/$SESSION_SLUG/knowledge-gaps.md`.
+2. Read `index.md`, `docs/design-principles.md`, relevant component docs, recent change narratives, and source implicated by the request.
+3. Revisit the knowledge base as new concerns emerge instead of treating orientation as a one-time pass.
+4. Append a gap immediately when missing or misleading knowledge causes wasted work.
+5. Return to Copilot's normal plan-mode workflow for clarification, planning, presentation, and refinement.
+
+The skill never creates `plan.md` or `tasks.md`; there is only one plan, owned by Copilot's built-in planning mechanism.
 
 ### `implement`
 
@@ -131,10 +136,10 @@ That's it. Concurrent sessions are safe because they touch disjoint slugs and br
 
 **Behavior:**
 
-1. Reuse the `SESSION_SLUG` from the earlier `plan` (or pick/create one).
-2. If a plan exists for this session under `plan/$SESSION_SLUG/`, read it and work through `tasks.md`.
-3. If no plan exists, work from the user's prompt directly, but still read relevant knowledge docs for context before starting.
-4. Implement in the VS Code worktree as normal. Keep `tasks.md` in sync as you go (check items off, note deviations, log discoveries for `finalize`).
+1. Reuse the `SESSION_SLUG` from the earlier `plan` (or pick/create one) and initialize `knowledge-gaps.md`.
+2. Follow Copilot's built-in plan if one exists; do not create a second plan or task file in the knowledge repo.
+3. Read relevant knowledge docs before starting and revisit them as new concerns emerge.
+4. Implement in the VS Code worktree as normal, appending reusable knowledge gaps immediately when they cause wasted work.
 
 This skill is deliberately lightweight. It's the normal agent coding workflow, augmented by reading knowledge context first.
 
@@ -146,7 +151,7 @@ This skill is deliberately lightweight. It's the normal agent coding workflow, a
 
 1. Verify the knowledge branch has no other in-flight edits that don't belong to this session.
 2. `git fetch origin main` and `git rebase --autostash origin/main` on `knowledge/<slug>`. If the rebase fails (concurrent finalize touched the same docs), stop and surface the conflict.
-3. Run a retrospective on the session — what was misunderstood, what was a dead end, what should have been documented but wasn't — and map each finding to a `gotcha:`/`debt:` entry, doc body update, new doc, or `changes/` summary.
+3. Read the proactively maintained `knowledge-gaps.md` and map each useful entry to a `gotcha:`/`debt:` entry, doc body update, new doc, or `changes/` summary. Do not reconstruct gaps from the conversation at finalize.
 4. Update affected files in `docs/`: revise descriptions, update cross-references, update `## Debt & gotchas`, insert a changelog entry at the top with today's date and the current HEAD SHA of the VS Code working branch.
 5. Create new docs if needed; update `index.md` to list them.
 6. Remove the session's `plan/$SESSION_SLUG/` subfolder.
@@ -188,8 +193,8 @@ A typical session:
 1. Open VS Code in the VS Code repo (or any worktree of it).
 2. Start a chat session and ask the agent to plan or implement.
 3. The first knowledge skill runs `vsckb/scripts/init-knowledge-checkout.sh` to create or reuse `.knowledge-vscode/` as a submodule. The parent workspace's root ignore config keeps `.knowledge-vscode` and `.gitmodules` out of normal commits.
-4. The agent uses `plan` for larger work (writes to `plan/<slug>/` on `knowledge/<slug>`), or jumps straight to `implement` for smaller changes.
-5. Do the work. Agent reads relevant docs as needed.
+4. For larger work, the agent uses Copilot's built-in plan mode and invokes `plan` to add knowledge context; for smaller work it jumps straight to `implement`.
+5. Do the work. The agent reads relevant docs as needed and appends reusable gaps to `plan/<slug>/knowledge-gaps.md` when they occur.
 6. Run `finalize` to capture what was learned, update the docs, write a `changes/` entry, merge the knowledge branch to `main`, and push.
 
 Periodically (e.g., weekly, or after a batch of teammates' PRs land):
@@ -212,6 +217,8 @@ Periodically (e.g., weekly, or after a batch of teammates' PRs land):
 
 **Why debt and gotchas live per-doc instead of in a standalone debt doc:** A standalone debt doc rots quickly because nothing forces you to revisit it when the related code changes, and it duplicates context that already lives in the doc. Per-doc entries are loaded automatically whenever an agent reads the doc, and `reconcile` can validate `debt:` entries against the code in the same pass that validates the rest of the doc. Cross-cutting items get a short pointer in `index.md`.
 
-**Why `finalize` is the publish gate:** Planning and implementation can leave edits or commits on `knowledge/<slug>` so the session has durable state without moving published knowledge. `finalize` is the intentional checkpoint that writes the change summary, updates docs, merges the branch to `main`, and pushes. If a finalize is wrong, the user edits the repo directly and makes a follow-up commit.
+**Why `finalize` is the publish gate:** Exploration, planning, and implementation can leave the proactive gap log or interface snapshots on `knowledge/<slug>` so the session has durable state without moving published knowledge. `finalize` is the intentional checkpoint that applies those gaps, writes the change summary, updates docs, merges the branch to `main`, and pushes. If a finalize is wrong, the user edits the repo directly and makes a follow-up commit.
+
+**Why gaps are recorded proactively instead of reconstructed at finalize:** The moment a wrong assumption or missing fact causes wasted work is when its cause, impact, and useful documentation home are clearest. A retrospective pass over a long conversation is both less accurate and more likely to miss the small facts that would have saved the next session time.
 
 **Why changelog SHAs reference the working branch, not the merge commit:** Recording the merge-to-main SHA would require coming back to the knowledge repo after the PR merges, which adds friction and will be forgotten. The working branch SHA is good enough — it anchors the entry in time, gives drift detection a baseline to diff against, and can be correlated with a PR if needed.
