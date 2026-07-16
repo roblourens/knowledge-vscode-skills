@@ -8,7 +8,7 @@
       "name": "vsckb",
       "source": "./vsckb/",
       "description": "Skill runner for the VS Code agent host knowledge base.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "keywords": ["knowledge", "vscode", "agent-host", "documentation", "drift"]
     }
   ]

@@ -6,7 +6,7 @@ This repo packages the `vsckb` VS Code agent plugin: a set of namespaced skills 
 
 The mutable knowledge base lives in `git@github.com:roblourens/knowledge-vscode.git`. This plugin is only the skill runner. When a skill runs in a VS Code workspace, it resolves or creates a workspace-local `.knowledge-vscode/` submodule pointing at the knowledge repo, then reads and writes the knowledge base at that checkout root.
 
-The system is packaged as the **`vsckb` VS Code agent plugin** (under `vsckb/`, in the same Team Kit-style agent plugin format used by `vscode-team-kit`). This repo contains the marketplace metadata, plugin manifest, bootstrap script, and skills (`explore`, `plan`, `implement`, `finalize`, `reconcile`, `interface-planner`, `help`) which manage the lifecycle of planning, implementing, documenting, and validating. Installing the plugin registers the skills under the `vsckb` namespace in VS Code (e.g. `vsckb:plan`, `vsckb:implement`).
+The system is packaged as the **`vsckb` VS Code agent plugin** (under `vsckb/`, in the same Team Kit-style agent plugin format used by `vscode-team-kit`). This repo contains the marketplace metadata, plugin manifest, bootstrap script, and skills (`context`, `finalize`, `reconcile`, `interface-planner`, `help`) for using and maintaining the knowledge base. Installing the plugin registers the skills under the `vsckb` namespace in VS Code (e.g. `vsckb:context`, `vsckb:finalize`).
 
 ---
 
@@ -91,7 +91,7 @@ Ephemeral session artifacts. Each session gets its own subfolder named `YYYY-MM-
 
 ## Skills
 
-These skills ship as part of the `vsckb` VS Code agent plugin in this repo, in the same Team Kit-style format used by `vscode-team-kit`. The repo-level `marketplace.json` points to `./vsckb/` as the plugin root. Installing the plugin registers the skills under the `vsckb` namespace, so they show up grouped in VS Code as `vsckb:plan`, `vsckb:implement`, etc.
+These skills ship as part of the `vsckb` VS Code agent plugin in this repo, in the same Team Kit-style format used by `vscode-team-kit`. The repo-level `marketplace.json` points to `./vsckb/` as the plugin root. Installing the plugin registers the skills under the `vsckb` namespace, so they show up grouped in VS Code as `vsckb:context`, `vsckb:finalize`, etc.
 
 Each skill resolves the knowledge root from the workspace where the user is working. If the workspace is already the knowledge repo, `KNOWLEDGE_REPO` is the workspace root. Otherwise, `KNOWLEDGE_REPO` is `.knowledge-vscode/`, a submodule checkout of `git@github.com:roblourens/knowledge-vscode.git`. The shared init helper lives at `vsckb/scripts/init-knowledge-checkout.sh`; skills run it before reading or writing knowledge. The parent workspace is expected to git-ignore `.knowledge-vscode` and `.gitmodules` from its root, so the helper does not edit ignore or exclude files.
 
@@ -99,53 +99,28 @@ Each skill resolves the knowledge root from the workspace where the user is work
 
 The whole concurrency story is enforced by two simple rules:
 
-1. **`explore`, `plan`, `implement`, and `interface-planner` only ever write to `plan/<SESSION_SLUG>/`.** Never to `docs/`, `changes/`, `index.md`, or another session's plan folder. The normal session artifact is `knowledge-gaps.md`; `interface-planner` also writes declaration snapshots.
-2. **`finalize` and `reconcile` are the only skills that write outside `plan/<slug>/`**. `reconcile` writes and may commit on a knowledge session branch. `finalize` is the only skill that merges that branch to `main` and pushes `main`.
+1. **`context` and `interface-planner` only ever write to `plan/<SESSION_SLUG>/`.** Never to `docs/`, `changes/`, `index.md`, or another session's plan folder. `context` stays read-only until it has a qualifying gap to record; `interface-planner` also writes declaration snapshots.
+2. **`finalize` and `reconcile` are the only skills that write outside `plan/<slug>/`**. Both commit on a knowledge session branch and publish to knowledge `main`; `finalize` publishes normal task learnings, while `reconcile` publishes routine drift maintenance directly.
 
-That's it. Concurrent sessions are safe because they touch disjoint slugs and branches, and publishing is serialized through `finalize` and `origin/main`.
+That's it. Concurrent sessions are safe because they touch disjoint slugs and branches, and every publishing workflow synchronizes with `origin/main`.
 
-### `explore`
+### `context`
 
-**Purpose:** Answer questions about how the agent host works, or iterate on an idea, with knowledge docs and source loaded as context. Remains read-only unless a proactive session gap needs recording.
-
-**Behavior:**
-
-1. Read `index.md` and any `docs/` whose `Covers:` overlaps with the question.
-2. Read the relevant source — docs are a starting point, not a substitute for the code.
-3. Answer concretely, citing specific functions, types, and source files. If iterating on an idea, surface trade-offs and prior art in the codebase.
-4. If reusable missing or misleading knowledge is discovered, create the session branch/folder on the first gap and append it to `plan/<slug>/knowledge-gaps.md`. Otherwise leave the knowledge checkout untouched. Write no plans, docs, changes, or code.
-5. If an explore-only session recorded a gap, direct the user to `finalize` so it is applied and published.
-
-### `plan`
-
-**Purpose:** Augment Copilot's built-in plan mode with relevant knowledge context.
+**Purpose:** Ground any Agent Host task in relevant knowledge-base docs and source context.
 
 **Behavior:**
 
-1. Generate or reuse a `SESSION_SLUG = YYYY-MM-DD-short-description` and initialize `plan/$SESSION_SLUG/knowledge-gaps.md`.
-2. Read `index.md`, `docs/design-principles.md`, relevant component docs, recent change narratives, and source implicated by the request.
-3. Revisit the knowledge base as new concerns emerge instead of treating orientation as a one-time pass.
-4. Append a gap immediately when missing or misleading knowledge causes wasted work.
-5. Return to Copilot's normal plan-mode workflow for clarification, planning, presentation, and refinement.
+1. Read `index.md`, `docs/design-principles.md`, and component docs whose `Covers:` paths overlap with the request.
+2. Read relevant recent change narratives and source when useful. The code remains the source of truth.
+3. Continue the user's requested task using the agent's current mode, tools, plan, and normal workflow. The skill is equally applicable to questions, investigations, design, planning, implementation, debugging, and testing.
+4. Revisit the knowledge base when the task expands into another concern.
+5. If reusable missing or misleading knowledge causes wasted work, lazily create or reuse the session branch/folder and append the gap to `plan/<slug>/knowledge-gaps.md`.
 
-The skill never creates `plan.md` or `tasks.md`; there is only one plan, owned by Copilot's built-in planning mechanism.
-
-### `implement`
-
-**Purpose:** Implement a planned change, or implement directly from a prompt.
-
-**Behavior:**
-
-1. Reuse the `SESSION_SLUG` from the earlier `plan` (or pick/create one) and initialize `knowledge-gaps.md`.
-2. Follow Copilot's built-in plan if one exists; do not create a second plan or task file in the knowledge repo.
-3. Read relevant knowledge docs before starting and revisit them as new concerns emerge.
-4. Implement in the VS Code worktree as normal, appending reusable knowledge gaps immediately when they cause wasted work.
-
-This skill is deliberately lightweight. It's the normal agent coding workflow, augmented by reading knowledge context first.
+The skill composes with the agent's current mode, tools, plan, and normal workflow.
 
 ### `finalize`
 
-**Purpose:** Capture what was learned in this session, then commit the knowledge session branch, merge it to `main`, and push `main`.
+**Purpose:** Capture what was learned in an Agent Host task, then commit the knowledge session branch, merge it to `main`, and push `main`.
 
 **Behavior:**
 
@@ -158,7 +133,7 @@ This skill is deliberately lightweight. It's the normal agent coding workflow, a
 7. Write `changes/$SESSION_SLUG/summary.md` (with the mandatory **What went wrong or was misunderstood** section).
 8. `git add -A && git commit -m "<title from summary>"`, checkout `main`, `git pull --rebase origin main`, fast-forward merge `knowledge/<slug>`, then `git push origin main`. If `main` advanced, rebase the session branch and retry once.
 
-`finalize` is the only place that publishes work for a session. Earlier skills may leave uncommitted edits or commits on `knowledge/<slug>`, but `main` only moves during `finalize`. To amend, edit the knowledge repo directly and make a follow-up commit.
+`finalize` is the only place that publishes knowledge from a normal Agent Host task. `context` and `interface-planner` may leave uncommitted edits or commits on `knowledge/<slug>`, but `main` only moves when `finalize` runs. Routine `reconcile` work is the exception and publishes directly. To amend, edit the knowledge repo directly and make a follow-up commit.
 
 ### `reconcile`
 
@@ -174,7 +149,7 @@ This skill is deliberately lightweight. It's the normal agent coding workflow, a
 4. For docs with no overlap, bump the changelog SHA in place (no body changes) — the doc is presumed current. This is what makes the next reconcile cheap.
 5. For docs with overlap, drill in: read the changed code and commits, update the doc body, revisit `## Debt & gotchas`, insert a changelog entry at the top.
 6. Mechanical pass for any references to deleted/renamed/moved files or symbols, regardless of baseline.
-7. Commit the result on the knowledge branch. Run `finalize` when ready to merge and push it.
+7. Commit the result on the knowledge branch, merge it to knowledge `main`, and push.
 
 ### `interface-planner`
 
@@ -182,7 +157,7 @@ This skill is deliberately lightweight. It's the normal agent coding workflow, a
 
 ### `help`
 
-**Purpose:** Explain the plugin and the workflow to the user.
+**Purpose:** Explain the plugin and how to use its skills.
 
 ---
 
@@ -191,15 +166,14 @@ This skill is deliberately lightweight. It's the normal agent coding workflow, a
 A typical session:
 
 1. Open VS Code in the VS Code repo (or any worktree of it).
-2. Start a chat session and ask the agent to plan or implement.
-3. The first knowledge skill runs `vsckb/scripts/init-knowledge-checkout.sh` to create or reuse `.knowledge-vscode/` as a submodule. The parent workspace's root ignore config keeps `.knowledge-vscode` and `.gitmodules` out of normal commits.
-4. For larger work, the agent uses Copilot's built-in plan mode and invokes `plan` to add knowledge context; for smaller work it jumps straight to `implement`.
-5. Do the work. The agent reads relevant docs as needed and appends reusable gaps to `plan/<slug>/knowledge-gaps.md` when they occur.
-6. Run `finalize` to capture what was learned, update the docs, write a `changes/` entry, merge the knowledge branch to `main`, and push.
+2. Invoke `context` for any Agent Host task. The skill runs `vsckb/scripts/init-knowledge-checkout.sh` to create or reuse `.knowledge-vscode/` as a submodule, then loads relevant docs and source.
+3. Continue with the task using the agent's current mode, tools, plan, and normal workflow.
+4. As work proceeds, append reusable gaps to `plan/<slug>/knowledge-gaps.md` when they occur.
+5. Run `finalize` to capture what was learned, update the docs, write a `changes/` entry, merge the knowledge branch to `main`, and push.
 
 Periodically (e.g., weekly, or after a batch of teammates' PRs land):
 
-7. Run `reconcile` to update stale docs against the current VS Code codebase on a knowledge branch, then run `finalize` to publish it.
+6. Run `reconcile` to update stale docs against the current VS Code codebase and publish the reconciliation.
 
 ---
 
@@ -217,7 +191,7 @@ Periodically (e.g., weekly, or after a batch of teammates' PRs land):
 
 **Why debt and gotchas live per-doc instead of in a standalone debt doc:** A standalone debt doc rots quickly because nothing forces you to revisit it when the related code changes, and it duplicates context that already lives in the doc. Per-doc entries are loaded automatically whenever an agent reads the doc, and `reconcile` can validate `debt:` entries against the code in the same pass that validates the rest of the doc. Cross-cutting items get a short pointer in `index.md`.
 
-**Why `finalize` is the publish gate:** Exploration, planning, and implementation can leave the proactive gap log or interface snapshots on `knowledge/<slug>` so the session has durable state without moving published knowledge. `finalize` is the intentional checkpoint that applies those gaps, writes the change summary, updates docs, merges the branch to `main`, and pushes. If a finalize is wrong, the user edits the repo directly and makes a follow-up commit.
+**Why `finalize` is the normal-task publish gate:** Agent Host work can leave the proactive gap log or interface snapshots on `knowledge/<slug>` so the session has durable state without moving published knowledge. `finalize` is the intentional checkpoint that applies those gaps, writes the change summary, updates docs, merges the branch to `main`, and pushes. Routine reconciliation publishes directly from `reconcile`. If a publish is wrong, the user edits the repo directly and makes a follow-up commit.
 
 **Why gaps are recorded proactively instead of reconstructed at finalize:** The moment a wrong assumption or missing fact causes wasted work is when its cause, impact, and useful documentation home are clearest. A retrospective pass over a long conversation is both less accurate and more likely to miss the small facts that would have saved the next session time.
 

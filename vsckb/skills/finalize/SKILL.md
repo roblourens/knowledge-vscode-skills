@@ -1,13 +1,13 @@
 ---
 name: finalize
-description: "Strongly prefer this skill after ANY completed VS Code Agent Host / agent host / AHP / Agent Host Protocol exploration, plan, or implementation when the user wants learnings captured, docs updated, or knowledge finalized. Use when the user says 'finalize knowledge', 'finalize the session', 'capture what we learned', or has finished Agent Host work and wants docs/changelog updated. Updates docs and changes/, cleans up the session's plan/ subfolder, then commits the knowledge session branch, merges it to main, and pushes main."
+description: "Strongly prefer this skill after ANY completed VS Code Agent Host / agent host / AHP / Agent Host Protocol task when the user wants learnings captured, docs updated, or knowledge finalized. Use when the user says 'finalize knowledge', 'finalize the session', 'capture what we learned', or has finished Agent Host work and wants docs/changelog updated. Updates docs and changes/, cleans up the session's plan/ subfolder, then commits the knowledge session branch, merges it to main, and pushes main."
 ---
 
 # Skill: finalize
 
 Capture what was learned in this session as updates to the knowledge repo, then commit the knowledge session branch, merge it to `main`, and push `main`.
 
-This skill writes doc updates, a new `changes/` entry, removes the session's `plan/` subfolder, and commits the lot. It is the only skill in this plugin that writes outside `plan/<slug>/` or merges and pushes `main`.
+This skill writes doc updates, a new `changes/` entry, removes the session's `plan/` subfolder, and commits the lot. It is the publishing workflow for normal Agent Host tasks; `reconcile` separately writes and publishes routine drift maintenance.
 
 ## Knowledge checkout bootstrap
 
@@ -32,11 +32,11 @@ The helper creates or reuses `.knowledge-vscode`, runs `git submodule add -f` wh
 
 ## Pick the session slug
 
-`SESSION_SLUG` is the session's subfolder under `$KNOWLEDGE_REPO/plan/`. If `explore`, `plan`, `implement`, `interface-planner`, or `reconcile` ran earlier in this conversation, reuse the slug they used. Otherwise:
+`SESSION_SLUG` is the session's subfolder under `$KNOWLEDGE_REPO/plan/`. If `context`, `interface-planner`, or `reconcile` ran earlier in this conversation, reuse the slug they used. Otherwise:
 
 - If exactly one folder under `plan/` looks like this session's work, use it.
 - If multiple folders are present (concurrent sessions in other VS Code windows), ask the user which slug belongs to this session — don't guess.
-- If none exist (the session never went through `plan` or `implement`), generate one now: `YYYY-MM-DD-<short-description>`.
+- If none exist (the session did not need a knowledge artifact earlier), generate one now: `YYYY-MM-DD-<short-description>`.
 
 ## Workflow
 
@@ -95,7 +95,7 @@ For each existing doc in `$KNOWLEDGE_REPO/docs/` whose subject area was changed 
 
 ### 4a. Update Debt & gotchas
 
-Review the proactive `knowledge-gaps.md` entries and the existing debt entries affected by the implementation. Each doc has a `## Debt & gotchas` section between the body and the changelog — add or remove bullets as warranted.
+Review the proactive `knowledge-gaps.md` entries and the existing debt entries affected by the completed task. Each doc has a `## Debt & gotchas` section between the body and the changelog — add or remove bullets as warranted.
 
 Three triggers:
 

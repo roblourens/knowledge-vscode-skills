@@ -130,7 +130,7 @@ Reconcile is a documentation-maintenance workflow, so finish it in this skill in
 3. Merge `knowledge/$SESSION_SLUG` into `main` with a normal merge commit.
 4. Push knowledge `main` to `origin`.
 
-Use `git push -u origin main` when pushing so upstream tracking is explicit. Do not create a PR unless the user asked for one. `finalize` remains the workflow for completed exploration / plan / implementation sessions that need `changes/$SESSION_SLUG/summary.md`; routine reconcile sessions do not wait for it.
+Use `git push -u origin main` when pushing so upstream tracking is explicit. Do not create a PR unless the user asked for one. `finalize` remains the workflow for completed Agent Host tasks that need `changes/$SESSION_SLUG/summary.md`; routine reconcile sessions do not wait for it.
 
 ### 7. Report
 

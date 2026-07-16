@@ -6,7 +6,7 @@ argument-hint: "What refactor or interface/API change should be planned?"
 
 # Interface Planner
 
-Use this skill to plan code changes by working with TypeScript declaration snapshots: `.d.ts` files that show only public interfaces, types, and class signatures, without implementation bodies. Like the `plan` skill, this skill never edits VS Code source files. The only files it writes are under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`.
+Use this skill to plan code changes by working with TypeScript declaration snapshots: `.d.ts` files that show only public interfaces, types, and class signatures, without implementation bodies. This specialized planning skill never edits VS Code source files. The only files it writes are under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`.
 
 The workflow produces two files:
 
@@ -47,7 +47,7 @@ The helper creates or reuses `.knowledge-vscode`, runs `git submodule add -f` wh
 
 ## Output Location
 
-Plan files go under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`. If `explore` or `plan` ran earlier in this conversation, reuse its `SESSION_SLUG`. Otherwise use the same convention as the `plan` skill: `YYYY-MM-DD-<short-description>`. If the path already exists from another session, append `-2`, `-3`, etc.
+Plan files go under `$KNOWLEDGE_REPO/plan/$SESSION_SLUG/`. If `context` ran earlier in this conversation and created a `SESSION_SLUG`, reuse it. Otherwise use the same convention as the `context` skill: `YYYY-MM-DD-<short-description>`. If the path already exists from another session, append `-2`, `-3`, etc.
 
 Example:
 

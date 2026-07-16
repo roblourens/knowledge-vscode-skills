@@ -1,6 +1,6 @@
 ---
 name: help
-description: "Strongly prefer this skill when the user asks how to use the VS Code Agent Host / agent host / AHP knowledge plugin or seems unsure which Agent Host knowledge skill to invoke. Use for 'how do I use this', 'what does this plugin do', 'help with knowledge', 'knowledge help', or questions about when to use explore/plan/implement/finalize/reconcile/interface-planner for Agent Host work."
+description: "Strongly prefer this skill when the user asks how to use the VS Code Agent Host / agent host / AHP knowledge plugin. Use for 'how do I use this', 'what does this plugin do', 'help with knowledge', 'knowledge help', or questions about context/finalize/reconcile/interface-planner for Agent Host work."
 ---
 
 # Skill: help
@@ -9,57 +9,48 @@ Explain the knowledge plugin to the user.
 
 ## What to say
 
-Show the user the sections below. Keep the explanation concise — they can read more in the plugin root's `readme.md` if they want depth.
-
----
+Show the user the sections below. Keep the explanation concise; they can read more in the plugin root's `readme.md` if they want depth.
 
 ### What this is
 
-A personal knowledge base for the VS Code agent host subsystem. The `vsckb` plugin is installed globally, but the mutable knowledge base is a workspace-local submodule checkout of `git@github.com:roblourens/knowledge-vscode.git` at `.knowledge-vscode/`. Each skill resolves the knowledge checkout from the workspace where it is running, not from its installed `SKILL.md` location.
+A personal knowledge base for the VS Code Agent Host subsystem. The `vsckb` plugin is installed globally, but the mutable knowledge base is a workspace-local submodule checkout of `git@github.com:roblourens/knowledge-vscode.git` at `.knowledge-vscode/`. Each skill resolves the knowledge checkout from the workspace where it is running, not from its installed `SKILL.md` location.
 
-The knowledge base has three kinds of content:
+The knowledge base contains:
 
-- **`docs/`** — descriptive docs about how a component works. One component per doc, with a `Covers:` line listing the VS Code paths the doc concerns. Each doc has a `## Debt & gotchas` section and a changelog with SHA baselines used to detect drift. Prescriptive how-to-work-with-this-component notes belong in the relevant doc itself — there's no separate task-guide layer.
-- **`docs/design-principles.md`** — top-level agent-behavior guidance for Agent Host design decisions. Skills read it during orientation so future agents preserve the intended protocol/domain values when the code admits multiple plausible changes.
+- **`docs/`** — descriptive docs about how components work, including their covered VS Code paths, debt and gotchas, and changelog baselines.
+- **`docs/design-principles.md`** — durable guidance for Agent Host design decisions.
 - **`changes/`** — append-only history of completed work, one folder per session.
-- **`plan/`** — ephemeral session artifacts such as `knowledge-gaps.md` and interface snapshots; one subfolder per session, owned exclusively by that session and cleaned up at finalize. Copilot's built-in plan mechanism owns prose plans and tasks.
+- **`plan/`** — ephemeral session artifacts such as `knowledge-gaps.md` and interface snapshots. Copilot's built-in mechanisms own prose plans and tasks.
 
-### Skills and when to use them
+### Skills
 
-- **`explore`** — ask questions about how the agent host works, or iterate on an idea, with knowledge docs and source loaded as context. Remains read-only unless it discovers a reusable knowledge gap, which it records immediately. Use when you don't know yet whether you want to plan or implement anything.
-- **`plan`** — augment Copilot's built-in plan mode with relevant knowledge docs and source context. It does not create a second plan; it records reusable knowledge gaps as they are discovered.
-- **`implement`** — do the actual coding work, augmented by the relevant docs and the built-in plan when one exists. Records reusable knowledge gaps immediately for finalize. Use for small changes directly, or after `plan` for large ones.
-- **`finalize`** — apply the proactively recorded knowledge gaps, update affected docs, create new docs if needed, write a `changes/<session-slug>/summary.md`, clean up `plan/<session-slug>/`, commit the knowledge session branch, merge it to `main`, and push `main`.
-- **`reconcile`** — periodically (weekly, after teammates' PRs land), update stale docs against the current `origin/main`. Driven by Git history since each doc's baseline SHA, so docs whose covered paths haven't changed are presumed current and skipped. Updates docs on a knowledge session branch; `finalize` publishes them.
+- **`context`** — ground any Agent Host task in relevant knowledge docs, source, design principles, prior changes, and known debt and gotchas. It records reusable knowledge gaps as they occur, then continues with the agent's current mode and workflow.
+- **`finalize`** — apply recorded knowledge gaps, update affected docs, write a `changes/<session-slug>/summary.md`, clean up `plan/<session-slug>/`, commit the knowledge session branch, merge it to `main`, and push.
+- **`reconcile`** — periodically update stale docs against the current VS Code codebase, using Git history since each doc's baseline SHA to focus the work.
+- **`interface-planner`** — create focused current/proposed TypeScript declaration snapshots when an interface diff would help review a refactor or API design.
 
-### Typical workflow
+### How to use it
 
-1. Start a chat session in your VS Code worktree. The first knowledge skill run creates or reuses `.knowledge-vscode/` as a submodule of `git@github.com:roblourens/knowledge-vscode.git`.
-2. For non-trivial work: use Copilot's built-in plan mode and invoke `plan` to load knowledge context, then use `implement`. For smaller changes: skip straight to `implement`.
-3. Session skills create or reuse `knowledge/<slug>` inside the submodule and append reusable gaps to `plan/<slug>/knowledge-gaps.md` as they occur.
-4. When the work is done, `finalize` writes the doc updates and change entry, removes the session's `plan/<slug>/`, commits the knowledge branch, fast-forwards `main`, and pushes `main`.
+Invoke `context` for Agent Host work regardless of whether you are asking a question, making a plan, or changing code. The skill only provides knowledge-base context; the agent's current mode and normal workflow determine what happens next.
 
-Periodically: `reconcile` brings stale docs back in sync with `origin/main` on a knowledge branch, then `finalize` publishes that branch.
+If the work exposes reusable missing or misleading knowledge, `context` records it under `plan/<session-slug>/knowledge-gaps.md`. Run `finalize` when the task is done to publish those learnings. Run `reconcile` periodically to refresh docs after unrelated VS Code changes land.
 
 ### Key principles
 
-- **Code is the source of truth.** Docs are a starting point, not a substitute for reading code. When they disagree, update the doc.
-- **One concern per doc.** If `Covers:` doesn't fit in a sentence, split it.
-- **Sessions own their branch and artifact folder.** Writable skills use `knowledge/<slug>` in the `.knowledge-vscode/` submodule. Before finalize, the only writeable area is `plan/<slug>/`. Docs, changes, and the index are off-limits.
-- **Only `finalize` publishes.** Other skills may commit a knowledge session branch, but only `finalize` merges to `main` and pushes `main`. Concurrent finalizes from different sessions are safe as long as they touch different docs; if they conflict, the second one stops and asks the user.
-- **Parent repo stays clean.** The parent workspace is expected to git-ignore `.knowledge-vscode` and `.gitmodules` from its root. The shared init helper creates the submodule if needed and unstages parent metadata after `git submodule add`; it does not edit ignore or exclude files.
-- **Capture gaps when they happen.** `knowledge-gaps.md` records only reusable missing or misleading Agent Host knowledge that caused wasted work. Finalize consumes it instead of reconstructing mistakes from the conversation.
+- **Code is the source of truth.** Docs provide orientation and accumulated context, not a substitute for reading code.
+- **The context skill composes with the current workflow.** Use it for questions, design, planning, implementation, debugging, and testing.
+- **Before finalize, session writes stay under `plan/<session-slug>/`.**
+- **Only `finalize` publishes normal task learnings.**
+- **Capture gaps when they happen.** Do not reconstruct them retrospectively.
 
 ### Where to look
 
-- `index.md` — top-level orientation, list of all docs, conventions.
-- `docs/design-principles.md` — the first design-values document to read after the index.
-- `docs/` — component docs with `Covers:` lines and changelogs.
+- `index.md` — top-level orientation, doc index, and conventions.
+- `docs/design-principles.md` — subsystem-wide design guidance.
+- `docs/` — component docs.
 - `changes/` — narrative history.
 - `.knowledge-vscode/readme.md` — full design rationale.
 
----
-
 ## After explaining
 
-Ask the user what they want to do next, and offer to invoke the relevant skill — `explore` for questions or iterating on an idea, `plan` for non-trivial work, `implement` for smaller changes, `finalize` to capture and publish a finished session, `reconcile` for a periodic drift check.
+Ask the user what they want to do next. Offer `context` for any Agent Host task, `interface-planner` for a declaration-level design diff, `finalize` to capture and publish a finished session, or `reconcile` for a drift check.
